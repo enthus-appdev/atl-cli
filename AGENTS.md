@@ -151,6 +151,14 @@ original comment. For manually authored bodies, use Markdown links
 `@[id:accountId]`. Jira wiki links `[label|url]` remain literal, and plain
 `@Display Name` does not notify the user.
 
+A `@[Display Name]` mention must match exactly one account (case-insensitive).
+A single active staff account wins over customer or app accounts with the same
+name. A name that matches no account, or several accounts with none of them a
+single active staff account, fails the command before anything is sent; the
+ambiguity error lists the candidate ids for `@[id:accountId]`. Deactivated
+users are not returned by Jira's user search, so mention them with
+`@[id:accountId]`. Put a literal `@[...]` that is not a person in backticks.
+
 **Jira Service Management:** comments are public replies to the customer by
 default. Pass `--internal` on `comment add` for an internal note; it is
 rejected on issues outside a Jira Service Management project. The
