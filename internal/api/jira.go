@@ -1777,13 +1777,14 @@ func (s *JiraService) NewMentionResolver() MentionResolver {
 	}
 }
 
-// searchUsersAll returns every account the search yields, each once (offset
-// paging over a live directory can repeat an account on adjacent pages). The
-// page at startAt == mentionSearchMaxResults is fetched only to confirm the
-// scan is complete: empty means done, anything else means capped.
+// searchUsersAll returns every account the search yields, each once with its
+// latest copy (offset paging over a live directory can repeat an account on
+// adjacent pages). An empty page ends the scan. A page at
+// mentionSearchMaxResults only confirms it: complete when the page adds no new
+// account, capped otherwise.
 func (s *JiraService) searchUsersAll(ctx context.Context, query string) ([]*User, error) {
 	var all []*User
-	seen := map[string]bool{}
+	index := map[string]int{}
 	for startAt := 0; ; startAt += mentionSearchPageSize {
 		page, err := s.searchUsersPage(ctx, query, startAt, mentionSearchPageSize)
 		if err != nil {
@@ -1792,14 +1793,24 @@ func (s *JiraService) searchUsersAll(ctx context.Context, query string) ([]*User
 		if len(page) == 0 {
 			return all, nil
 		}
-		if startAt >= mentionSearchMaxResults {
-			return nil, errMentionSearchCapped
-		}
+		added := 0
 		for _, u := range page {
-			if u != nil && !seen[u.AccountID] {
-				seen[u.AccountID] = true
-				all = append(all, u)
+			if u == nil {
+				continue
 			}
+			if i, ok := index[u.AccountID]; ok {
+				all[i] = u
+				continue
+			}
+			index[u.AccountID] = len(all)
+			all = append(all, u)
+			added++
+		}
+		if startAt >= mentionSearchMaxResults {
+			if added == 0 {
+				return all, nil
+			}
+			return nil, errMentionSearchCapped
 		}
 	}
 }

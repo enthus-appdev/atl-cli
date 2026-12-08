@@ -114,6 +114,31 @@ func TestSearchUsersAll_DeduplicatesRepeatedAccounts(t *testing.T) {
 	}
 }
 
+func TestSearchUsersAll_DuplicateOnlyPageAtCapIsComplete(t *testing.T) {
+	users := directoryWithFiller(mentionSearchMaxResults-1,
+		testUser("staff-1", "Jane Doe", "atlassian", true),
+	)
+	users = append(users, users[0])
+	dir := &fakeUserDirectory{users: users}
+	got, err := dir.service(t).NewMentionResolver()(context.Background(), "Jane Doe")
+	if err != nil || got != "staff-1" {
+		t.Fatalf("got %q, %v; want staff-1", got, err)
+	}
+}
+
+func TestSearchUsersAll_KeepsLatestCopyOfRepeatedAccount(t *testing.T) {
+	users := directoryWithFiller(99, testUser("staff-1", "Jane Doe", "atlassian", true))
+	users = append(users, testUser("staff-1", "Jane Doe", "atlassian", false))
+	dir := &fakeUserDirectory{users: users}
+	got, err := dir.service(t).searchUsersAll(context.Background(), "Jane Doe")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if last := got[len(got)-1]; last.AccountID != "staff-1" || last.Active {
+		t.Errorf("want the later, inactive copy of staff-1, got %+v", last)
+	}
+}
+
 func TestNewMentionResolver_FailsClosedAtCap(t *testing.T) {
 	dir := &fakeUserDirectory{users: directoryWithFiller(mentionSearchMaxResults+5,
 		testUser("staff-1", "Jane Doe", "atlassian", true),
