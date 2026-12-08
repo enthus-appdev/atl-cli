@@ -178,3 +178,25 @@ func TestFillMentionNames_LeavesNameMentionsAlone(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// Literal @[...] text in code is never a mention, so it can never fail resolution.
+func TestResolveMentions_CodeIsNotAMention(t *testing.T) {
+	doc := MarkdownToADF("Use `@[Not A Person]` inline.\n\n```\n@[Not A Person] in a fence\n```")
+	err := ResolveMentions(context.Background(), doc, func(_ context.Context, name string) (string, error) {
+		t.Errorf("resolver called for %q", name)
+		return "", nil
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var walk func(n []ADFContent)
+	walk = func(n []ADFContent) {
+		for _, c := range n {
+			if c.Type == "mention" {
+				t.Errorf("unexpected mention node %+v", c.Attrs)
+			}
+			walk(c.Content)
+		}
+	}
+	walk(doc.Content)
+}
