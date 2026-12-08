@@ -152,9 +152,11 @@ original comment. For manually authored bodies, use Markdown links
 `@Display Name` does not notify the user.
 
 A `@[Display Name]` mention must match exactly one account (case-insensitive).
-An active staff account wins over a customer account with the same name. A
-name that matches no account, or several accounts of the same kind, fails the
-command before anything is sent; the error lists the candidate ids for
+A single active staff account wins over customer or app accounts with the same
+name. A name that matches no account, or several accounts with none of them a
+single active staff account, fails the command before anything is sent; the
+ambiguity error lists the candidate ids for `@[id:accountId]`. Deactivated
+users are not returned by Jira's user search, so mention them with
 `@[id:accountId]`. Put a literal `@[...]` that is not a person in backticks.
 
 **Jira Service Management:** comments are public replies to the customer by

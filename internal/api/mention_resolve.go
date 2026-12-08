@@ -7,14 +7,16 @@ import (
 	"strings"
 )
 
-// MentionResolver resolves a display name to a Jira accountId.
-// Returns empty string if the user cannot be found.
+// MentionResolver resolves a display name to a Jira accountId. It returns an
+// error when the name cannot be tied to one account; an empty id with a nil
+// error leaves the mention as plain text (see ResolveMentions).
 type MentionResolver func(ctx context.Context, displayName string) (accountID string, err error)
 
 // ResolveMentions walks an ADF document and resolves unresolved mention nodes.
 // Unresolved mentions have an empty ID and a display name in Text (e.g. "@John Doe").
 // After resolution, the mention's ID is set to the accountId.
-// If the resolver returns empty string, the mention is converted to a plain text node.
+// A resolver error aborts the walk; an empty id converts the mention to a plain
+// text node.
 func ResolveMentions(ctx context.Context, doc *ADF, resolver MentionResolver) error {
 	if doc == nil {
 		return nil
@@ -70,47 +72,40 @@ var (
 )
 
 // selectMentionUser picks the account a @[Name] mention refers to among the
-// search results. Only exact (case-insensitive) display-name matches count.
-// Tiers, first non-empty wins: active staff ("atlassian") accounts, then any
-// active account (Service Desk customers, apps), then any account. A tier with
-// one entry resolves; a tier with several is ambiguous, because picking one
-// would ping a person by guess.
+// search results. Only exact (case-insensitive) display-name matches count. A
+// single active staff ("atlassian") account wins, so a customer sharing a
+// colleague's name never takes the ping. Without one, the name resolves only
+// when it matches exactly one account (a Service Desk customer, an app);
+// anything else is ambiguous, because picking one would ping a person by guess.
 func selectMentionUser(displayName string, users []*User) (*User, error) {
-	var exact []*User
+	var exact, staff []*User
 	for _, u := range users {
-		if u != nil && u.AccountID != "" && strings.EqualFold(u.DisplayName, displayName) {
-			exact = append(exact, u)
+		if u == nil || u.AccountID == "" || !strings.EqualFold(u.DisplayName, displayName) {
+			continue
+		}
+		exact = append(exact, u)
+		if u.Active && u.AccountType == "atlassian" {
+			staff = append(staff, u)
 		}
 	}
 
-	tiers := []func(*User) bool{
-		func(u *User) bool { return u.Active && u.AccountType == "atlassian" },
-		func(u *User) bool { return u.Active },
-		func(u *User) bool { return true },
+	candidates := exact
+	if len(staff) > 0 {
+		candidates = staff
 	}
-	for _, keep := range tiers {
-		var tier []*User
-		for _, u := range exact {
-			if keep(u) {
-				tier = append(tier, u)
-			}
-		}
-		switch len(tier) {
-		case 0:
-			continue
-		case 1:
-			return tier[0], nil
-		default:
-			ids := make([]string, 0, len(tier))
-			for _, u := range tier {
-				ids = append(ids, fmt.Sprintf("%s (%s)", u.AccountID, u.AccountType))
-			}
-			return nil, fmt.Errorf("mention @[%s]: %w: %s; write @[id:<accountId>] for the intended one",
-				displayName, ErrMentionAmbiguous, strings.Join(ids, ", "))
-		}
+	switch len(candidates) {
+	case 0:
+		return nil, fmt.Errorf("mention @[%s]: %w; check the spelling, write @[id:<accountId>], or put literal text in backticks",
+			displayName, ErrMentionNotFound)
+	case 1:
+		return candidates[0], nil
 	}
-	return nil, fmt.Errorf("mention @[%s]: %w; check the spelling, write @[id:<accountId>], or put literal text in backticks",
-		displayName, ErrMentionNotFound)
+	ids := make([]string, 0, len(candidates))
+	for _, u := range candidates {
+		ids = append(ids, fmt.Sprintf("%s (%s)", u.AccountID, u.AccountType))
+	}
+	return nil, fmt.Errorf("mention @[%s]: %w: %s; write @[id:<accountId>] for the intended one",
+		displayName, ErrMentionAmbiguous, strings.Join(ids, ", "))
 }
 
 // AccountNameLookup returns the display name for an account id.

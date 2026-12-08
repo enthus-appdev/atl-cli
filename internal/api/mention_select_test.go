@@ -7,14 +7,14 @@ import (
 	"testing"
 )
 
-func u(id, name, accountType string, active bool) *User {
+func testUser(id, name, accountType string, active bool) *User {
 	return &User{AccountID: id, DisplayName: name, AccountType: accountType, Active: active}
 }
 
 func TestSelectMentionUser_SingleStaffAccount(t *testing.T) {
 	got, err := selectMentionUser("Jane Doe", []*User{
-		u("staff-1", "Jane Doe", "atlassian", true),
-		u("cust-9", "Frau Jane Doe (jane@example.com)", "customer", true),
+		testUser("staff-1", "Jane Doe", "atlassian", true),
+		testUser("cust-9", "Frau Jane Doe (jane@example.com)", "customer", true),
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -25,7 +25,7 @@ func TestSelectMentionUser_SingleStaffAccount(t *testing.T) {
 }
 
 func TestSelectMentionUser_CaseInsensitive(t *testing.T) {
-	got, err := selectMentionUser("jane doe", []*User{u("staff-1", "Jane Doe", "atlassian", true)})
+	got, err := selectMentionUser("jane doe", []*User{testUser("staff-1", "Jane Doe", "atlassian", true)})
 	if err != nil || got.AccountID != "staff-1" {
 		t.Fatalf("got %v, %v; want staff-1", got, err)
 	}
@@ -33,8 +33,8 @@ func TestSelectMentionUser_CaseInsensitive(t *testing.T) {
 
 func TestSelectMentionUser_StaffBeatsCustomerTwin(t *testing.T) {
 	for _, users := range [][]*User{
-		{u("cust-1", "Jane Doe", "customer", true), u("staff-1", "Jane Doe", "atlassian", true)},
-		{u("staff-1", "Jane Doe", "atlassian", true), u("cust-1", "Jane Doe", "customer", true)},
+		{testUser("cust-1", "Jane Doe", "customer", true), testUser("staff-1", "Jane Doe", "atlassian", true)},
+		{testUser("staff-1", "Jane Doe", "atlassian", true), testUser("cust-1", "Jane Doe", "customer", true)},
 	} {
 		got, err := selectMentionUser("Jane Doe", users)
 		if err != nil {
@@ -48,8 +48,8 @@ func TestSelectMentionUser_StaffBeatsCustomerTwin(t *testing.T) {
 
 func TestSelectMentionUser_ActiveStaffBeatsDeactivatedStaff(t *testing.T) {
 	got, err := selectMentionUser("Jane Doe", []*User{
-		u("old-1", "Jane Doe", "atlassian", false),
-		u("staff-1", "Jane Doe", "atlassian", true),
+		testUser("old-1", "Jane Doe", "atlassian", false),
+		testUser("staff-1", "Jane Doe", "atlassian", true),
 	})
 	if err != nil || got.AccountID != "staff-1" {
 		t.Fatalf("got %v, %v; want staff-1", got, err)
@@ -58,7 +58,7 @@ func TestSelectMentionUser_ActiveStaffBeatsDeactivatedStaff(t *testing.T) {
 
 func TestSelectMentionUser_LoneCustomerResolves(t *testing.T) {
 	got, err := selectMentionUser("Herr Max Muster (max@example.com)", []*User{
-		u("cust-1", "Herr Max Muster (max@example.com)", "customer", true),
+		testUser("cust-1", "Herr Max Muster (max@example.com)", "customer", true),
 	})
 	if err != nil || got.AccountID != "cust-1" {
 		t.Fatalf("got %v, %v; want cust-1", got, err)
@@ -66,16 +66,26 @@ func TestSelectMentionUser_LoneCustomerResolves(t *testing.T) {
 }
 
 func TestSelectMentionUser_LoneDeactivatedResolves(t *testing.T) {
-	got, err := selectMentionUser("Jane Doe", []*User{u("old-1", "Jane Doe", "atlassian", false)})
+	got, err := selectMentionUser("Jane Doe", []*User{testUser("old-1", "Jane Doe", "atlassian", false)})
 	if err != nil || got.AccountID != "old-1" {
 		t.Fatalf("got %v, %v; want old-1", got, err)
 	}
 }
 
+func TestSelectMentionUser_DeactivatedStaffAndActiveCustomerIsAmbiguous(t *testing.T) {
+	_, err := selectMentionUser("Jane Doe", []*User{
+		testUser("old-1", "Jane Doe", "atlassian", false),
+		testUser("cust-1", "Jane Doe", "customer", true),
+	})
+	if !errors.Is(err, ErrMentionAmbiguous) {
+		t.Fatalf("got %v, want ErrMentionAmbiguous", err)
+	}
+}
+
 func TestSelectMentionUser_AmbiguousStaffFails(t *testing.T) {
 	_, err := selectMentionUser("Jane Doe", []*User{
-		u("staff-1", "Jane Doe", "atlassian", true),
-		u("staff-2", "Jane Doe", "atlassian", true),
+		testUser("staff-1", "Jane Doe", "atlassian", true),
+		testUser("staff-2", "Jane Doe", "atlassian", true),
 	})
 	if !errors.Is(err, ErrMentionAmbiguous) {
 		t.Fatalf("got %v, want ErrMentionAmbiguous", err)
@@ -89,8 +99,8 @@ func TestSelectMentionUser_AmbiguousStaffFails(t *testing.T) {
 
 func TestSelectMentionUser_AmbiguousCustomersFail(t *testing.T) {
 	_, err := selectMentionUser("Jane Doe", []*User{
-		u("cust-1", "Jane Doe", "customer", true),
-		u("cust-2", "Jane Doe", "customer", true),
+		testUser("cust-1", "Jane Doe", "customer", true),
+		testUser("cust-2", "Jane Doe", "customer", true),
 	})
 	if !errors.Is(err, ErrMentionAmbiguous) {
 		t.Fatalf("got %v, want ErrMentionAmbiguous", err)
@@ -100,8 +110,8 @@ func TestSelectMentionUser_AmbiguousCustomersFail(t *testing.T) {
 func TestSelectMentionUser_NoExactMatchFails(t *testing.T) {
 	for _, users := range [][]*User{
 		nil,
-		{u("staff-1", "Jane Doering", "atlassian", true)},
-		{u("cust-1", "Frau Jane Doe (jane@example.com)", "customer", true)},
+		{testUser("staff-1", "Jane Doering", "atlassian", true)},
+		{testUser("cust-1", "Frau Jane Doe (jane@example.com)", "customer", true)},
 	} {
 		_, err := selectMentionUser("Jane Doe", users)
 		if !errors.Is(err, ErrMentionNotFound) {

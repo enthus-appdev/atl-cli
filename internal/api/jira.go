@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -1054,10 +1055,22 @@ func (s *JiraService) GetMyself(ctx context.Context) (*User, error) {
 
 // SearchUsers searches for users.
 func (s *JiraService) SearchUsers(ctx context.Context, query string) ([]*User, error) {
+	return s.searchUsersPage(ctx, query, 0, 0)
+}
+
+// searchUsersPage fetches one page of the user search; maxResults 0 keeps
+// Jira's default page size.
+func (s *JiraService) searchUsersPage(ctx context.Context, query string, startAt, maxResults int) ([]*User, error) {
 	path := fmt.Sprintf("%s/user/search", s.client.JiraBaseURL())
 
 	params := url.Values{}
 	params.Set("query", query)
+	if startAt > 0 {
+		params.Set("startAt", strconv.Itoa(startAt))
+	}
+	if maxResults > 0 {
+		params.Set("maxResults", strconv.Itoa(maxResults))
+	}
 
 	var users []*User
 	if err := s.client.Get(ctx, path+"?"+params.Encode(), &users); err != nil {
@@ -1065,6 +1078,19 @@ func (s *JiraService) SearchUsers(ctx context.Context, query string) ([]*User, e
 	}
 
 	return users, nil
+}
+
+// GetUser fetches a user by account id.
+func (s *JiraService) GetUser(ctx context.Context, accountID string) (*User, error) {
+	params := url.Values{}
+	params.Set("accountId", accountID)
+	path := fmt.Sprintf("%s/user?%s", s.client.JiraBaseURL(), params.Encode())
+
+	var user User
+	if err := s.client.Get(ctx, path, &user); err != nil {
+		return nil, err
+	}
+	return &user, nil
 }
 
 // IssueLinkType represents a type of issue link.
@@ -1717,12 +1743,18 @@ func TextToADF(text string) *ADF {
 	return MarkdownToADF(text)
 }
 
-// mentionSearchPageSize and mentionSearchMaxResults bound the user search
-// behind a name mention: pages of 100 until a short page, at most 1000 users.
+// The user search behind a name mention reads pages of mentionSearchPageSize
+// until an empty page. Jira may return a short page before the last one, so
+// only an empty page ends the scan. mentionSearchMaxResults is the most
+// accounts read; a search that reaches it may be missing a namesake, so the
+// mention fails instead of claiming the name is unique.
 const (
 	mentionSearchPageSize   = 100
 	mentionSearchMaxResults = 1000
 )
+
+// errMentionSearchCapped reports a user search that hit mentionSearchMaxResults.
+var errMentionSearchCapped = fmt.Errorf("more than %d accounts match", mentionSearchMaxResults)
 
 // NewMentionResolver returns a MentionResolver that looks up users via the Jira
 // API. A name that matches no account, or several equally ranked accounts,
@@ -1731,6 +1763,9 @@ const (
 func (s *JiraService) NewMentionResolver() MentionResolver {
 	return func(ctx context.Context, displayName string) (string, error) {
 		users, err := s.searchUsersAll(ctx, displayName)
+		if errors.Is(err, errMentionSearchCapped) {
+			return "", fmt.Errorf("mention @[%s]: %w: %w; write @[id:<accountId>]", displayName, ErrMentionAmbiguous, err)
+		}
 		if err != nil {
 			return "", err
 		}
@@ -1743,37 +1778,20 @@ func (s *JiraService) NewMentionResolver() MentionResolver {
 }
 
 func (s *JiraService) searchUsersAll(ctx context.Context, query string) ([]*User, error) {
-	path := fmt.Sprintf("%s/user/search", s.client.JiraBaseURL())
 	var all []*User
-	for startAt := 0; startAt < mentionSearchMaxResults; startAt += mentionSearchPageSize {
-		params := url.Values{}
-		params.Set("query", query)
-		params.Set("startAt", strconv.Itoa(startAt))
-		params.Set("maxResults", strconv.Itoa(mentionSearchPageSize))
-
-		var page []*User
-		if err := s.client.Get(ctx, path+"?"+params.Encode(), &page); err != nil {
+	for startAt := 0; ; startAt += mentionSearchPageSize {
+		if startAt >= mentionSearchMaxResults {
+			return nil, errMentionSearchCapped
+		}
+		page, err := s.searchUsersPage(ctx, query, startAt, mentionSearchPageSize)
+		if err != nil {
 			return nil, err
 		}
-		all = append(all, page...)
-		if len(page) < mentionSearchPageSize {
-			break
+		if len(page) == 0 {
+			return all, nil
 		}
+		all = append(all, page...)
 	}
-	return all, nil
-}
-
-// GetUser fetches a user by account id.
-func (s *JiraService) GetUser(ctx context.Context, accountID string) (*User, error) {
-	params := url.Values{}
-	params.Set("accountId", accountID)
-	path := fmt.Sprintf("%s/user?%s", s.client.JiraBaseURL(), params.Encode())
-
-	var user User
-	if err := s.client.Get(ctx, path, &user); err != nil {
-		return nil, err
-	}
-	return &user, nil
 }
 
 // ResolveDocMentions resolves @[Name] mentions to account ids (failing on an
