@@ -1742,7 +1742,6 @@ func (s *JiraService) NewMentionResolver() MentionResolver {
 	}
 }
 
-// searchUsersAll pages through the user search for query.
 func (s *JiraService) searchUsersAll(ctx context.Context, query string) ([]*User, error) {
 	path := fmt.Sprintf("%s/user/search", s.client.JiraBaseURL())
 	var all []*User
@@ -1794,7 +1793,7 @@ func (s *JiraService) ResolveDocMentions(ctx context.Context, doc *ADF) error {
 	return nil
 }
 
-// TextToADFWithResolver converts markdown to ADF and resolves its mentions
+// TextToADFWithResolver converts markdown to ADF, resolving mentions
 // against the Jira instance (see ResolveDocMentions).
 func TextToADFWithResolver(ctx context.Context, text string, jira *JiraService) (*ADF, error) {
 	doc := MarkdownToADF(text)

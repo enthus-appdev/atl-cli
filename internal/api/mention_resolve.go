@@ -116,11 +116,11 @@ func selectMentionUser(displayName string, users []*User) (*User, error) {
 // AccountNameLookup returns the display name for an account id.
 type AccountNameLookup func(ctx context.Context, accountID string) (string, error)
 
-// FillMentionNames replaces the placeholder text of @[id:...] mentions (the
-// "@<accountId>" the parser writes) with "@<display name>", which Jira shows
-// where it does not render the mention live, such as notification emails. The
-// account id stays authoritative: when the lookup fails or returns nothing,
-// the mention is left as it was.
+// FillMentionNames replaces placeholder text of @[id:...] mentions (the
+// "@<accountId>" written by the parser) with "@<display name>", shown by Jira
+// where mentions do not render live, like notification emails. The account id
+// remains authoritative: if lookup fails or returns nothing, the mention is
+// left unchanged.
 func FillMentionNames(ctx context.Context, doc *ADF, lookup AccountNameLookup) {
 	if doc == nil || lookup == nil {
 		return
