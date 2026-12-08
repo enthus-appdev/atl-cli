@@ -362,6 +362,7 @@ type User struct {
 	AccountID    string            `json:"accountId"`
 	DisplayName  string            `json:"displayName"`
 	EmailAddress string            `json:"emailAddress,omitempty"`
+	AccountType  string            `json:"accountType,omitempty"`
 	Active       bool              `json:"active"`
 	AvatarUrls   map[string]string `json:"avatarUrls,omitempty"`
 }
@@ -1716,27 +1717,88 @@ func TextToADF(text string) *ADF {
 	return MarkdownToADF(text)
 }
 
-// NewMentionResolver returns a MentionResolver that looks up users via the Jira API.
+// mentionSearchPageSize and mentionSearchMaxResults bound the user search
+// behind a name mention: pages of 100 until a short page, at most 1000 users.
+const (
+	mentionSearchPageSize   = 100
+	mentionSearchMaxResults = 1000
+)
+
+// NewMentionResolver returns a MentionResolver that looks up users via the Jira
+// API. A name that matches no account, or several equally ranked accounts,
+// returns an error so the caller never posts a mention to nobody or to the
+// wrong person.
 func (s *JiraService) NewMentionResolver() MentionResolver {
 	return func(ctx context.Context, displayName string) (string, error) {
-		users, err := s.SearchUsers(ctx, displayName)
+		users, err := s.searchUsersAll(ctx, displayName)
 		if err != nil {
 			return "", err
 		}
-		for _, u := range users {
-			if strings.EqualFold(u.DisplayName, displayName) {
-				return u.AccountID, nil
-			}
+		user, err := selectMentionUser(displayName, users)
+		if err != nil {
+			return "", err
 		}
-		return "", nil
+		return user.AccountID, nil
 	}
 }
 
-// TextToADFWithResolver converts markdown to ADF and resolves @[Name] mentions
-// using the provided JiraService to search for users.
+// searchUsersAll pages through the user search for query.
+func (s *JiraService) searchUsersAll(ctx context.Context, query string) ([]*User, error) {
+	path := fmt.Sprintf("%s/user/search", s.client.JiraBaseURL())
+	var all []*User
+	for startAt := 0; startAt < mentionSearchMaxResults; startAt += mentionSearchPageSize {
+		params := url.Values{}
+		params.Set("query", query)
+		params.Set("startAt", strconv.Itoa(startAt))
+		params.Set("maxResults", strconv.Itoa(mentionSearchPageSize))
+
+		var page []*User
+		if err := s.client.Get(ctx, path+"?"+params.Encode(), &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page...)
+		if len(page) < mentionSearchPageSize {
+			break
+		}
+	}
+	return all, nil
+}
+
+// GetUser fetches a user by account id.
+func (s *JiraService) GetUser(ctx context.Context, accountID string) (*User, error) {
+	params := url.Values{}
+	params.Set("accountId", accountID)
+	path := fmt.Sprintf("%s/user?%s", s.client.JiraBaseURL(), params.Encode())
+
+	var user User
+	if err := s.client.Get(ctx, path, &user); err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
+// ResolveDocMentions resolves @[Name] mentions to account ids (failing on an
+// unknown or ambiguous name) and gives @[id:...] mentions the user's display
+// name as their text.
+func (s *JiraService) ResolveDocMentions(ctx context.Context, doc *ADF) error {
+	if err := ResolveMentions(ctx, doc, s.NewMentionResolver()); err != nil {
+		return err
+	}
+	FillMentionNames(ctx, doc, func(ctx context.Context, accountID string) (string, error) {
+		user, err := s.GetUser(ctx, accountID)
+		if err != nil {
+			return "", err
+		}
+		return user.DisplayName, nil
+	})
+	return nil
+}
+
+// TextToADFWithResolver converts markdown to ADF and resolves its mentions
+// against the Jira instance (see ResolveDocMentions).
 func TextToADFWithResolver(ctx context.Context, text string, jira *JiraService) (*ADF, error) {
 	doc := MarkdownToADF(text)
-	if err := ResolveMentions(ctx, doc, jira.NewMentionResolver()); err != nil {
+	if err := jira.ResolveDocMentions(ctx, doc); err != nil {
 		return nil, err
 	}
 	return doc, nil
