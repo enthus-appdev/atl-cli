@@ -1777,12 +1777,14 @@ func (s *JiraService) NewMentionResolver() MentionResolver {
 	}
 }
 
+// searchUsersAll returns every account the search yields, each once (offset
+// paging over a live directory can repeat an account on adjacent pages). The
+// page at startAt == mentionSearchMaxResults is fetched only to confirm the
+// scan is complete: empty means done, anything else means capped.
 func (s *JiraService) searchUsersAll(ctx context.Context, query string) ([]*User, error) {
 	var all []*User
+	seen := map[string]bool{}
 	for startAt := 0; ; startAt += mentionSearchPageSize {
-		if startAt >= mentionSearchMaxResults {
-			return nil, errMentionSearchCapped
-		}
 		page, err := s.searchUsersPage(ctx, query, startAt, mentionSearchPageSize)
 		if err != nil {
 			return nil, err
@@ -1790,7 +1792,15 @@ func (s *JiraService) searchUsersAll(ctx context.Context, query string) ([]*User
 		if len(page) == 0 {
 			return all, nil
 		}
-		all = append(all, page...)
+		if startAt >= mentionSearchMaxResults {
+			return nil, errMentionSearchCapped
+		}
+		for _, u := range page {
+			if u != nil && !seen[u.AccountID] {
+				seen[u.AccountID] = true
+				all = append(all, u)
+			}
+		}
 	}
 }
 

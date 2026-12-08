@@ -83,6 +83,37 @@ func TestNewMentionResolver_ReadsPastFirstPage(t *testing.T) {
 	}
 }
 
+func TestNewMentionResolver_CompleteSetJustBelowCapResolves(t *testing.T) {
+	dir := &fakeUserDirectory{users: directoryWithFiller(mentionSearchMaxResults-51,
+		testUser("staff-1", "Jane Doe", "atlassian", true),
+	)}
+	got, err := dir.service(t).NewMentionResolver()(context.Background(), "Jane Doe")
+	if err != nil || got != "staff-1" {
+		t.Fatalf("got %q, %v; want staff-1", got, err)
+	}
+}
+
+func TestNewMentionResolver_ExactlyCapResolves(t *testing.T) {
+	dir := &fakeUserDirectory{users: directoryWithFiller(mentionSearchMaxResults-1,
+		testUser("staff-1", "Jane Doe", "atlassian", true),
+	)}
+	got, err := dir.service(t).NewMentionResolver()(context.Background(), "Jane Doe")
+	if err != nil || got != "staff-1" {
+		t.Fatalf("got %q, %v; want staff-1", got, err)
+	}
+}
+
+func TestSearchUsersAll_DeduplicatesRepeatedAccounts(t *testing.T) {
+	staff := testUser("staff-1", "Jane Doe", "atlassian", true)
+	users := directoryWithFiller(99, staff)
+	users = append(users, staff)
+	dir := &fakeUserDirectory{users: users}
+	got, err := dir.service(t).NewMentionResolver()(context.Background(), "Jane Doe")
+	if err != nil || got != "staff-1" {
+		t.Fatalf("got %q, %v; want staff-1", got, err)
+	}
+}
+
 func TestNewMentionResolver_FailsClosedAtCap(t *testing.T) {
 	dir := &fakeUserDirectory{users: directoryWithFiller(mentionSearchMaxResults+5,
 		testUser("staff-1", "Jane Doe", "atlassian", true),
