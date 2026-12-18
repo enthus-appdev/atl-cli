@@ -197,8 +197,10 @@ type ADFAttrs struct {
 	Type       string `json:"type,omitempty"`
 	Collection string `json:"collection,omitempty"`
 	Alt        string `json:"alt,omitempty"`
-	Width      int    `json:"width,omitempty"`
-	Height     int    `json:"height,omitempty"`
+	// Width and Height are float64 because mediaSingle carries its width as a
+	// percentage of the column, which Jira stores with a fraction (33.333...).
+	Width  float64 `json:"width,omitempty"`
+	Height float64 `json:"height,omitempty"`
 	// Panel attributes
 	PanelType string `json:"panelType,omitempty"`
 	// Expand attributes
@@ -209,9 +211,10 @@ type ADFAttrs struct {
 	// Table attributes
 	Layout string `json:"layout,omitempty"`
 	// Table cell attributes
-	Colspan  int   `json:"colspan,omitempty"`
-	Rowspan  int   `json:"rowspan,omitempty"`
-	Colwidth []int `json:"colwidth,omitempty"`
+	Colspan int `json:"colspan,omitempty"`
+	Rowspan int `json:"rowspan,omitempty"`
+	// ADF types column widths as numbers, not integers.
+	Colwidth []float64 `json:"colwidth,omitempty"`
 	// Task list attributes (taskList/taskItem)
 	LocalID string `json:"localId,omitempty"`
 	State   string `json:"state,omitempty"`
@@ -2028,10 +2031,10 @@ func convertAttrs(attrs *ADFAttrs) map[string]interface{} {
 		result["alt"] = attrs.Alt
 	}
 	if attrs.Width > 0 {
-		result["width"] = float64(attrs.Width)
+		result["width"] = attrs.Width
 	}
 	if attrs.Height > 0 {
-		result["height"] = float64(attrs.Height)
+		result["height"] = attrs.Height
 	}
 	// Panel attributes
 	if attrs.PanelType != "" {
@@ -2053,11 +2056,7 @@ func convertAttrs(attrs *ADFAttrs) map[string]interface{} {
 		result["rowspan"] = float64(attrs.Rowspan)
 	}
 	if len(attrs.Colwidth) > 0 {
-		floatWidths := make([]float64, len(attrs.Colwidth))
-		for i, w := range attrs.Colwidth {
-			floatWidths[i] = float64(w)
-		}
-		result["colwidth"] = floatWidths
+		result["colwidth"] = attrs.Colwidth
 	}
 
 	// Mention attributes
