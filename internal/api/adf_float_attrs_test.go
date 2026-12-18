@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// A description with a mediaSingle sized as a fraction of the column and a
-// resized table, the two places Jira stores non-integer numbers in attrs.
 const fractionalAttrsDoc = `{"type":"doc","version":1,"content":[
 {"type":"mediaSingle","attrs":{"layout":"align-start","width":33.33333333333333,"widthType":"percentage"},"content":[
  {"type":"media","attrs":{"type":"file","id":"e62e8833","collection":"","alt":"mockup.png","width":315,"height":225}}]},
