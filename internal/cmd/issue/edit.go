@@ -20,6 +20,7 @@ type EditOptions struct {
 	IssueKey     string
 	Summary      string
 	Description  string
+	DescFile     string
 	Append       bool
 	Assignee     string
 	AddLabels    []string
@@ -47,6 +48,9 @@ func NewCmdEdit(ios *iostreams.IOStreams) *cobra.Command {
 
   # Set new description (replaces existing)
   atl jira issue edit PROJ-1234 --description "New description content"
+
+  # Set new description from a Markdown file
+  atl jira issue edit PROJ-1234 --description-file ticket.md
 
   # Append to existing description (preserves embedded media)
   atl jira issue edit PROJ-1234 --description "Additional notes" --append
@@ -83,6 +87,11 @@ func NewCmdEdit(ios *iostreams.IOStreams) *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.IssueKey = args[0]
+			description, err := descriptionFromFile(cmd, opts.DescFile, opts.Description)
+			if err != nil {
+				return err
+			}
+			opts.Description = description
 			opts.SecuritySet = cmd.Flags().Changed("security")
 			return runEdit(opts)
 		},
@@ -90,6 +99,7 @@ func NewCmdEdit(ios *iostreams.IOStreams) *cobra.Command {
 
 	cmd.Flags().StringVarP(&opts.Summary, "summary", "s", "", "New summary")
 	cmd.Flags().StringVarP(&opts.Description, "description", "d", "", "New description")
+	addDescriptionFileFlag(cmd, &opts.DescFile)
 	cmd.Flags().BoolVar(&opts.Append, "append", false, "Append to existing description instead of replacing")
 	cmd.Flags().StringVarP(&opts.Assignee, "assignee", "a", "", "New assignee (use @me for yourself, empty to unassign)")
 	cmd.Flags().StringSliceVar(&opts.AddLabels, "add-label", nil, "Labels to add")
@@ -120,9 +130,9 @@ func runEdit(opts *EditOptions) error {
 		return fmt.Errorf("at least one field must be specified to edit")
 	}
 
-	// Validate --append requires --description
+	// Validate --append requires a description
 	if opts.Append && opts.Description == "" {
-		return fmt.Errorf("--append requires --description flag")
+		return fmt.Errorf("--append requires --description or --description-file")
 	}
 
 	client, err := api.NewClientFromConfig()

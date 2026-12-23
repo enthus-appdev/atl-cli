@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -78,6 +79,9 @@ it is rejected on issues outside a Jira Service Management project.`,
 					return fmt.Errorf("failed to read body file: %w", err)
 				}
 				opts.Body = string(data)
+				if strings.TrimSpace(opts.Body) == "" {
+					return fmt.Errorf("body file %s is empty", opts.BodyFile)
+				}
 			}
 
 			return runAdd(opts)

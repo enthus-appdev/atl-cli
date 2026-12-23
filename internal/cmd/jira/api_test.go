@@ -24,6 +24,8 @@ func TestNewCmdAPI_ArgGuards(t *testing.T) {
 		{"rejects PUT method", []string{"put", "issue/NX-1"}, "only GET is supported"},
 		{"lone GET is missing path", []string{"GET"}, "missing <path>"},
 		{"lone lowercase get is missing path", []string{"get"}, "missing <path>"},
+		{"full REST path", []string{"/rest/api/3/project/NX"}, "starts after the REST base"},
+		{"full REST path after GET", []string{"GET", "rest/api/2/issue/NX-1"}, "starts after the REST base"},
 	}
 
 	for _, tt := range tests {

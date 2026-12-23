@@ -69,6 +69,10 @@ through v2 when a plain-text description is easier to work with than ADF.`,
 			if strings.EqualFold(path, "GET") {
 				return fmt.Errorf("missing <path>\n\nExample: atl jira api GET issue/NX-1234/editmeta")
 			}
+			// Jira answers a doubled base path with 401, which reads like a login problem.
+			if strings.HasPrefix(strings.TrimLeft(path, "/"), "rest/") {
+				return fmt.Errorf("<path> starts after the REST base: write \"project/NX\" for /rest/api/3/project/NX (--api-version selects the version)")
+			}
 			// Validated here as well as in the API layer so an unsupported version is
 			// reported as such, rather than behind whatever error building the
 			// authenticated client happens to produce first.

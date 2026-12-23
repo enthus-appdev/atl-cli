@@ -37,6 +37,11 @@ func (c *AssetsClient) do(ctx context.Context, method, fullURL string, body, out
 	return c.client.Request(ctx, method, fullURL, body, out)
 }
 
+// query sends a POST that only reads, so it may be repeated like a GET.
+func (c *AssetsClient) query(ctx context.Context, fullURL string, body, out interface{}) error {
+	return c.client.request(ctx, http.MethodPost, fullURL, body, out, true)
+}
+
 func (c *AssetsClient) requireScopes(required ...string) error {
 	missing := c.client.MissingScopes(required...)
 	if len(missing) == 0 {
@@ -154,7 +159,7 @@ func (c *AssetsClient) AQLPage(ctx context.Context, ql string, startAt, maxResul
 	q.Set("maxResults", fmt.Sprint(maxResults))
 	q.Set("includeAttributes", "false")
 	var page aqlPage
-	if err := c.do(ctx, http.MethodPost, base+"/object/aql?"+q.Encode(), map[string]string{"qlQuery": ql}, &page); err != nil {
+	if err := c.query(ctx, base+"/object/aql?"+q.Encode(), map[string]string{"qlQuery": ql}, &page); err != nil {
 		return nil, false, err
 	}
 	return page.Values, page.IsLast, nil

@@ -27,11 +27,13 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/enthus-appdev/atl-cli/internal/auth"
@@ -79,6 +81,12 @@ func debugLog(format string, args ...interface{}) {
 // Retryable: 429 (rate limit), 500, 502, 503, 504 (server errors).
 func isRetryableStatus(statusCode int) bool {
 	return statusCode == 429 || statusCode >= 500
+}
+
+// maybeProcessed marks the failure of a write whose outcome is unknown: the
+// server may have carried it out.
+func maybeProcessed(err error) error {
+	return fmt.Errorf("%w\nThe request may have been carried out: check before running the command again", err)
 }
 
 // calculateBackoff returns the backoff duration for the given attempt (0-indexed).
@@ -273,7 +281,14 @@ func (c *Client) ensureValidToken(ctx context.Context) error {
 // Request makes an HTTP request to the API.
 // If the access token is expired, it will automatically attempt to refresh it.
 // Automatically retries on transient failures (429, 5xx) with exponential backoff.
+// A POST can create something, so it is repeated only when the server has not
+// processed it: after a 429 or when no connection was made.
 func (c *Client) Request(ctx context.Context, method, path string, body interface{}, result interface{}) error {
+	return c.request(ctx, method, path, body, result, method != http.MethodPost)
+}
+
+// request is Request for a caller that knows whether repeating is safe.
+func (c *Client) request(ctx context.Context, method, path string, body, result interface{}, repeatable bool) error {
 	// Ensure we have a valid token before making the request
 	if err := c.ensureValidToken(ctx); err != nil {
 		return err
@@ -306,7 +321,12 @@ func (c *Client) Request(ctx context.Context, method, path string, body interfac
 			bodyReader = bytes.NewReader(bodyBytes)
 		}
 
-		req, err := http.NewRequestWithContext(ctx, method, path, bodyReader)
+		// Without a connection the server cannot have seen the request.
+		var connected atomic.Bool
+		traced := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			GotConn: func(httptrace.GotConnInfo) { connected.Store(true) },
+		})
+		req, err := http.NewRequestWithContext(traced, method, path, bodyReader)
 		if err != nil {
 			return fmt.Errorf("failed to create request: %w", err)
 		}
@@ -323,13 +343,20 @@ func (c *Client) Request(ctx context.Context, method, path string, body interfac
 		if err != nil {
 			debugLog("Request failed: %v", err)
 			lastErr = fmt.Errorf("request failed: %w", err)
+			if !repeatable && connected.Load() {
+				return maybeProcessed(lastErr)
+			}
 			continue // Retry on network errors
 		}
 
 		respBody, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if err != nil {
-			return fmt.Errorf("failed to read response: %w", err)
+			err = fmt.Errorf("failed to read response: %w", err)
+			if !repeatable {
+				err = maybeProcessed(err)
+			}
+			return err
 		}
 
 		debugLog("Response: %d %s (%d bytes)", resp.StatusCode, resp.Status, len(respBody))
@@ -342,6 +369,15 @@ func (c *Client) Request(ctx context.Context, method, path string, body interfac
 				}
 			}
 			return nil
+		}
+
+		if !repeatable && resp.StatusCode >= 500 {
+			debugLog("Error body: %s", string(respBody))
+			return maybeProcessed(&APIError{
+				StatusCode: resp.StatusCode,
+				Status:     resp.Status,
+				Body:       string(respBody),
+			})
 		}
 
 		// Check if error is retryable

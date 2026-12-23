@@ -80,6 +80,12 @@ func TestNewCmdAdd_Validation(t *testing.T) {
 			flags:   map[string]string{"body-file": "/nonexistent/path/file.md"},
 			wantErr: "failed to read body file",
 		},
+		{
+			name:    "body-file is empty",
+			args:    []string{"PROJ-1"},
+			flags:   map[string]string{"body-file": os.DevNull},
+			wantErr: "is empty",
+		},
 	}
 
 	for _, tt := range tests {
@@ -162,6 +168,12 @@ func TestNewCmdEdit_Validation(t *testing.T) {
 			args:    []string{"PROJ-1"},
 			flags:   map[string]string{"id": "123", "body-file": "/nonexistent/path/file.md"},
 			wantErr: "failed to read body file",
+		},
+		{
+			name:    "body-file is empty",
+			args:    []string{"PROJ-1"},
+			flags:   map[string]string{"id": "123", "body-file": os.DevNull},
+			wantErr: "is empty",
 		},
 	}
 
