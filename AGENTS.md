@@ -94,6 +94,7 @@ atl --context prod jira issue list --jql "sprint in openSprints() AND assignee =
 ```bash
 atl --context prod jira issue create --project PROJ --type Bug --summary "Title"
 atl --context prod jira issue create --project PROJ --type Task --summary "Title" --description "Details"
+atl --context prod jira issue create --project PROJ --type Task --summary "Title" --description-file ticket.md  # Markdown from a file
 atl --context prod jira issue create --project PROJ --parent PROJ-123 --summary "Subtask"
 atl --context prod jira issue create --project PROJ --type Bug --summary "Title" --security "Developer only"
 ```
@@ -107,6 +108,7 @@ atl --context prod jira issue create --project PROJ --type Bug --summary "Title"
 ```bash
 atl --context prod jira issue edit PROJ-1234 --summary "New summary"
 atl --context prod jira issue edit PROJ-1234 --description "New description content"
+atl --context prod jira issue edit PROJ-1234 --description-file ticket.md  # Markdown from a file
 atl --context prod jira issue edit PROJ-1234 --description "Additional notes" --append  # Append to existing
 atl --context prod jira issue edit PROJ-1234 --assignee @me
 atl --context prod jira issue edit PROJ-1234 --add-label bug --remove-label wontfix

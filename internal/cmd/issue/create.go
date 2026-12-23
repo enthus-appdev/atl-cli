@@ -22,6 +22,7 @@ type CreateOptions struct {
 	IssueType    string
 	Summary      string
 	Description  string
+	DescFile     string
 	Assignee     string
 	Labels       []string
 	Priority     string
@@ -49,6 +50,9 @@ func NewCmdCreate(ios *iostreams.IOStreams) *cobra.Command {
 
   # Create a task with description
   atl jira issue create --project PROJ --type Task --summary "New feature" --description "Implement new feature"
+
+  # Create a task with a description from a Markdown file
+  atl jira issue create --project PROJ --type Task --summary "New feature" --description-file ticket.md
 
   # Create and open in browser
   atl jira issue create --project PROJ --type Task --summary "New feature" --web
@@ -88,6 +92,11 @@ func NewCmdCreate(ios *iostreams.IOStreams) *cobra.Command {
 			if len(missing) > 0 {
 				return fmt.Errorf("required flags not set: %v\n\nExample: atl jira issue create --project PROJ --type Bug --summary \"Issue title\"", missing)
 			}
+			description, err := descriptionFromFile(cmd, opts.DescFile, opts.Description)
+			if err != nil {
+				return err
+			}
+			opts.Description = description
 			opts.SecuritySet = cmd.Flags().Changed("security")
 			if opts.SecuritySet && opts.Security == "" {
 				// Fail loudly rather than silently ignoring --security "" on
@@ -103,6 +112,7 @@ func NewCmdCreate(ios *iostreams.IOStreams) *cobra.Command {
 	cmd.Flags().StringVarP(&opts.IssueType, "type", "t", "", "Issue type (e.g., Bug, Task, Story) (required)")
 	cmd.Flags().StringVarP(&opts.Summary, "summary", "s", "", "Issue summary (required)")
 	cmd.Flags().StringVarP(&opts.Description, "description", "d", "", "Issue description")
+	addDescriptionFileFlag(cmd, &opts.DescFile)
 	cmd.Flags().StringVarP(&opts.Assignee, "assignee", "a", "", "Assignee (use @me for yourself)")
 	cmd.Flags().StringSliceVarP(&opts.Labels, "label", "l", nil, "Labels to add")
 	cmd.Flags().StringVar(&opts.Priority, "priority", "", "Priority level")

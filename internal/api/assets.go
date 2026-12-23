@@ -33,8 +33,9 @@ func NewAssetsClient(client *Client, workspaceID string) *AssetsClient {
 	}
 }
 
+// do sends a request that only reads, so that a POST query may be repeated too.
 func (c *AssetsClient) do(ctx context.Context, method, fullURL string, body, out interface{}) error {
-	return c.client.Request(ctx, method, fullURL, body, out)
+	return c.client.request(ctx, method, fullURL, body, out, true)
 }
 
 func (c *AssetsClient) requireScopes(required ...string) error {

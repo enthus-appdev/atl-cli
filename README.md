@@ -181,6 +181,7 @@ atl --context prod jira issue list --json                   # Output as JSON
 
 atl --context prod jira issue create --project PROJ --type Bug --summary "Title"
 atl --context prod jira issue create --project PROJ --type Task --summary "Title" --description "Details"
+atl --context prod jira issue create --project PROJ --type Task --summary "Title" --description-file ticket.md
 atl --context prod jira issue create --project PROJ --type Story --summary "Title" --field "Story Points=5"
 atl --context prod jira issue create --project PROJ --type Task --summary "Title" --field-file fields.json
 atl --context prod jira issue create --project PROJ --parent PROJ-123 --summary "Subtask"  # Auto-discovers subtask type

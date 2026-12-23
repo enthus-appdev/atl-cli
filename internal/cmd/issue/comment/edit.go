@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -66,6 +67,9 @@ Requires the comment ID which can be found using 'atl jira issue comment list'.`
 					return fmt.Errorf("failed to read body file: %w", err)
 				}
 				opts.Body = string(data)
+				if strings.TrimSpace(opts.Body) == "" {
+					return fmt.Errorf("body file %s is empty", opts.BodyFile)
+				}
 			}
 
 			return runEdit(opts)
