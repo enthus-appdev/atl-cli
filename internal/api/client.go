@@ -23,17 +23,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
-	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/enthus-appdev/atl-cli/internal/auth"
@@ -83,17 +83,10 @@ func isRetryableStatus(statusCode int) bool {
 	return statusCode == 429 || statusCode >= 500
 }
 
-// neverSent reports whether err shows that no connection was made, so that the
-// server cannot have seen the request.
-func neverSent(err error) bool {
-	var opErr *net.OpError
-	return errors.As(err, &opErr) && opErr.Op == "dial"
-}
-
 // maybeProcessed marks the failure of a write whose outcome is unknown: the
 // server may have carried it out.
 func maybeProcessed(err error) error {
-	return fmt.Errorf("%w\nThe request was sent once and may have been carried out: check before running the command again", err)
+	return fmt.Errorf("%w\nThe request may have been carried out: check before running the command again", err)
 }
 
 // calculateBackoff returns the backoff duration for the given attempt (0-indexed).
@@ -328,7 +321,12 @@ func (c *Client) request(ctx context.Context, method, path string, body, result 
 			bodyReader = bytes.NewReader(bodyBytes)
 		}
 
-		req, err := http.NewRequestWithContext(ctx, method, path, bodyReader)
+		// Without a connection the server cannot have seen the request.
+		var connected atomic.Bool
+		traced := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			GotConn: func(httptrace.GotConnInfo) { connected.Store(true) },
+		})
+		req, err := http.NewRequestWithContext(traced, method, path, bodyReader)
 		if err != nil {
 			return fmt.Errorf("failed to create request: %w", err)
 		}
@@ -345,7 +343,7 @@ func (c *Client) request(ctx context.Context, method, path string, body, result 
 		if err != nil {
 			debugLog("Request failed: %v", err)
 			lastErr = fmt.Errorf("request failed: %w", err)
-			if !repeatable && !neverSent(err) {
+			if !repeatable && connected.Load() {
 				return maybeProcessed(lastErr)
 			}
 			continue // Retry on network errors

@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httptrace"
 	"strings"
 	"testing"
 	"time"
@@ -13,18 +14,24 @@ import (
 	"github.com/enthus-appdev/atl-cli/internal/auth"
 )
 
+// errRefused is the one answer that comes without a connection.
+var errRefused = errors.New("connection refused")
+
 // answers returns a client whose attempts get the given answers in turn, and
 // the number of attempts so far. An answer is a status code or an error.
 func answers(t *testing.T, list ...any) (*Client, *int) {
 	t.Helper()
 	sent := 0
 	return &Client{
-		httpClient: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		httpClient: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			if sent == len(list) {
 				t.Fatalf("attempt %d, want at most %d", sent+1, len(list))
 			}
 			answer := list[sent]
 			sent++
+			if answer != errRefused {
+				httptrace.ContextClientTrace(req.Context()).GotConn(httptrace.GotConnInfo{})
+			}
 			if err, ok := answer.(error); ok {
 				return nil, err
 			}
@@ -37,7 +44,6 @@ func answers(t *testing.T, list ...any) (*Client, *int) {
 
 func TestRequestRetries(t *testing.T) {
 	timeout := errors.New("timeout awaiting response headers")
-	refused := &net.OpError{Op: "dial", Err: errors.New("connection refused")}
 	const note = "may have been carried out"
 
 	for _, tt := range []struct {
@@ -49,7 +55,7 @@ func TestRequestRetries(t *testing.T) {
 		{"POST is sent once when no answer arrives", http.MethodPost, []any{timeout}, note},
 		{"POST is sent once on a server error", http.MethodPost, []any{http.StatusBadGateway}, note},
 		{"POST is repeated after a rate limit", http.MethodPost, []any{http.StatusTooManyRequests, http.StatusCreated}, ""},
-		{"POST is repeated when no connection was made", http.MethodPost, []any{refused, http.StatusCreated}, ""},
+		{"POST is repeated when no connection was made", http.MethodPost, []any{errRefused, http.StatusCreated}, ""},
 		{"POST after a rate limit is still sent once", http.MethodPost, []any{http.StatusTooManyRequests, timeout}, note},
 		{"GET is repeated when no answer arrives", http.MethodGet, []any{timeout, http.StatusOK}, ""},
 		{"GET is repeated on a server error", http.MethodGet, []any{http.StatusBadGateway, http.StatusOK}, ""},
@@ -89,5 +95,23 @@ func TestAssetsQueryIsRepeated(t *testing.T) {
 	client, sent = answers(t, http.StatusBadGateway)
 	if err := (&AssetsClient{client: client}).do(context.Background(), http.MethodPost, "https://example.invalid", nil, nil); err == nil || *sent != 1 {
 		t.Errorf("other POST: error = %v after %d attempts, want an error after 1", err, *sent)
+	}
+}
+
+// A real transport: the server gets the POST once, although the redirect it
+// answers with leads to a port nobody listens on.
+func TestRequestOverARealConnection(t *testing.T) {
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	posts := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		posts++
+		http.Redirect(w, r, closed.URL, http.StatusSeeOther)
+	}))
+	defer server.Close()
+	client := &Client{httpClient: server.Client(), tokens: &auth.TokenSet{AccessToken: "test-token", ExpiresAt: time.Now().Add(time.Hour)}}
+	err := client.Post(context.Background(), server.URL, map[string]string{"a": "b"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "may have been carried out") || posts != 1 {
+		t.Errorf("error = %v after %d posts, want the note after 1", err, posts)
 	}
 }
