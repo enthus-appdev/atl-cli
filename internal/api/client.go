@@ -90,8 +90,8 @@ func neverSent(err error) bool {
 	return errors.As(err, &opErr) && opErr.Op == "dial"
 }
 
-// maybeProcessed marks the failure of a write that the server may have carried
-// out although no usable answer arrived.
+// maybeProcessed marks the failure of a write whose outcome is unknown: the
+// server may have carried it out.
 func maybeProcessed(err error) error {
 	return fmt.Errorf("%w\nThe request was sent once and may have been carried out: check before running the command again", err)
 }

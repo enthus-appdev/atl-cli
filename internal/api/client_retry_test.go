@@ -83,8 +83,11 @@ func TestRequestClientErrorCarriesNoNote(t *testing.T) {
 
 func TestAssetsQueryIsRepeated(t *testing.T) {
 	client, sent := answers(t, http.StatusBadGateway, http.StatusOK)
-	assets := &AssetsClient{client: client}
-	if err := assets.do(context.Background(), http.MethodPost, "https://example.invalid", nil, nil); err != nil || *sent != 2 {
-		t.Errorf("error = %v after %d attempts, want success after 2", err, *sent)
+	if err := (&AssetsClient{client: client}).query(context.Background(), "https://example.invalid", nil, nil); err != nil || *sent != 2 {
+		t.Errorf("query: error = %v after %d attempts, want success after 2", err, *sent)
+	}
+	client, sent = answers(t, http.StatusBadGateway)
+	if err := (&AssetsClient{client: client}).do(context.Background(), http.MethodPost, "https://example.invalid", nil, nil); err == nil || *sent != 1 {
+		t.Errorf("other POST: error = %v after %d attempts, want an error after 1", err, *sent)
 	}
 }
