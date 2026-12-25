@@ -36,12 +36,16 @@ func newCmdClose(ios *iostreams.IOStreams) *cobra.Command {
 			return runClose(opts)
 		},
 	}
-	cmd.Flags().BoolVarP(&opts.Force, "force", "f", false, "Skip confirmation prompt")
+	cmd.Flags().BoolVarP(&opts.Force, "force", "f", false, "Skip confirmation prompt (required with --json or without a terminal)")
 	cmd.Flags().BoolVarP(&opts.JSON, "json", "j", false, "Output as JSON")
 	return cmd
 }
 
 func runClose(opts *closeOptions) error {
+	if err := opts.IO.CanConfirm(opts.Force, opts.JSON, "close the sprint"); err != nil {
+		return err
+	}
+
 	client, err := api.NewClientFromConfig()
 	if err != nil {
 		return err
@@ -49,8 +53,7 @@ func runClose(opts *closeOptions) error {
 	ctx := context.Background()
 	jira := api.NewJiraService(client)
 
-	// Confirm unless forced, JSON, or non-interactive.
-	if !opts.Force && !opts.JSON && opts.IO.IsStdinTTY {
+	if !opts.Force {
 		name := strconv.Itoa(opts.SprintID)
 		if s, err := jira.GetSprint(ctx, opts.SprintID); err == nil {
 			name = fmt.Sprintf("%s (%d)", s.Name, s.ID)

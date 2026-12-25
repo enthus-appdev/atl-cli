@@ -21,6 +21,7 @@
 package iostreams
 
 import (
+	"fmt"
 	"io"
 	"os"
 
@@ -79,6 +80,16 @@ func Test() *IOStreams {
 		IsStderrTTY:  false,
 		colorEnabled: false,
 	}
+}
+
+// CanConfirm returns an error when a command has to ask before it acts but nobody
+// can answer: with JSON output or without a terminal. An output format or a missing
+// terminal is not a yes, so only force lets such a command pass.
+func (ios *IOStreams) CanConfirm(force, jsonOutput bool, action string) error {
+	if force || (!jsonOutput && ios.IsStdinTTY) {
+		return nil
+	}
+	return fmt.Errorf("cannot ask for confirmation with --json or without a terminal: add --force to %s", action)
 }
 
 // ColorEnabled returns true if colored output should be used.

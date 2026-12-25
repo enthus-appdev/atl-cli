@@ -143,7 +143,7 @@ atl --context prod jira issue comment add PROJ-1234 --reply-to 123 --body "Reply
 atl --context prod jira issue comment add SD-1234 --body "Internal note" --internal  # JSM internal note
 atl --context prod jira issue comment edit PROJ-1234 --id 123 --body "Updated"
 atl --context prod jira issue comment edit PROJ-1234 --id 123 --body-file msg.md
-atl --context prod jira issue comment delete PROJ-1234 --id 123
+atl --context prod jira issue comment delete PROJ-1234 --id 123 --force # get approval first: --force skips the question; without a terminal or with --json it is required
 ```
 
 `--reply-to` creates a new flat Jira comment containing a real mention of the
@@ -267,7 +267,7 @@ atl --context prod jira sprint start 123 --duration 2w
 # Or use explicit dates (YYYY-MM-DD)
 atl --context prod jira sprint start 123 --start-date 2026-06-23 --end-date 2026-07-07
 
-# Close a sprint (only active sprints; incomplete issues move to backlog; prompts unless --force)
+# Close a sprint (only active sprints; incomplete issues move to backlog; asks first; --force is required with --json or without a terminal)
 atl --context prod jira sprint close 123
 atl --context prod jira sprint close 123 --force
 
@@ -306,7 +306,7 @@ atl --context prod confluence page children <id>       # List child pages
 atl --context prod confluence page create --space DOCS --title "New Page" --body "<p>Content</p>"
 atl --context prod confluence page create --space DOCS --title "Draft" --draft   # Create as draft
 atl --context prod confluence page edit <id> --body "<p>New content</p>"
-atl --context prod confluence page delete <id>         # Delete page (prompts for confirmation)
+atl --context prod confluence page delete <id>         # Delete page (asks first; --force is required with --json or without a terminal)
 atl --context prod confluence page delete <id> --force # Delete without confirmation
 atl --context prod confluence page publish <id>        # Publish a draft page
 atl --context prod confluence page move <id> --target <parent-id>

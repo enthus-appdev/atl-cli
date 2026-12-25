@@ -8,26 +8,23 @@ import (
 
 // TestConfigDir tests the ConfigDir function returns a valid directory path.
 func TestConfigDir(t *testing.T) {
-	// Reset the configOnce and configDir for testing
-	// Note: In a real test, we'd use a separate config instance
-	// For now, we just verify the function doesn't panic and returns a path
-
 	dir := ConfigDir()
 	if dir == "" {
 		t.Error("ConfigDir() returned empty string")
 	}
 }
 
-// TestConfigDirWithEnvVar tests ConfigDir respects ATLASSIAN_CONFIG_DIR.
+// TestConfigDirWithEnvVar tests that ConfigDir follows ATLASSIAN_CONFIG_DIR, also after
+// an earlier call: tests rely on it to stay away from a stored login.
 func TestConfigDirWithEnvVar(t *testing.T) {
-	// Save original env
-	origDir := os.Getenv("ATLASSIAN_CONFIG_DIR")
-	defer os.Setenv("ATLASSIAN_CONFIG_DIR", origDir)
-
-	// This test demonstrates the env var behavior
-	// Due to sync.Once, we can't easily test this without refactoring
-	// This is a documentation test showing expected behavior
-	t.Skip("ConfigDir uses sync.Once - would need refactoring for full test coverage")
+	ConfigDir()
+	for range 2 {
+		dir := t.TempDir()
+		t.Setenv("ATLASSIAN_CONFIG_DIR", dir)
+		if got := ConfigDir(); got != dir {
+			t.Errorf("ConfigDir() = %q, want %q", got, dir)
+		}
+	}
 }
 
 // TestNewConfig tests creating a new default Config.
@@ -216,14 +213,14 @@ func TestCurrentHostConfigEmpty(t *testing.T) {
 
 // TestLoadNonExistentFile tests Load returns default config for non-existent file.
 func TestLoadNonExistentFile(t *testing.T) {
-	// Create a temp directory for test config
-	tempDir := t.TempDir()
-	os.Setenv("ATLASSIAN_CONFIG_DIR", tempDir)
-	defer os.Unsetenv("ATLASSIAN_CONFIG_DIR")
-
-	// Reset configOnce would be needed here for proper testing
-	// This test documents the expected behavior
-	t.Skip("Load test requires ability to reset sync.Once or dependency injection")
+	t.Setenv("ATLASSIAN_CONFIG_DIR", t.TempDir())
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Hosts) != 0 || cfg.CurrentHost != "" {
+		t.Errorf("Load() = %+v, want an empty configuration", cfg)
+	}
 }
 
 // TestSaveAndLoad tests the round-trip of saving and loading config.
