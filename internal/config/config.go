@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 
 	"gopkg.in/yaml.v3"
 )
@@ -53,32 +52,22 @@ type HostConfig struct {
 	DefaultProject string `yaml:"default_project,omitempty"` // Default Jira project key for commands
 }
 
-var (
-	configDir  string
-	configOnce sync.Once
-)
-
-// ConfigDir returns the configuration directory path.
+// ConfigDir returns the configuration directory path. It reads the environment on
+// every call, so a test that sets ATLASSIAN_CONFIG_DIR never sees a stored login.
 func ConfigDir() string {
-	configOnce.Do(func() {
-		if dir := os.Getenv("ATLASSIAN_CONFIG_DIR"); dir != "" {
-			configDir = dir
-			return
-		}
+	if dir := os.Getenv("ATLASSIAN_CONFIG_DIR"); dir != "" {
+		return dir
+	}
 
-		// Use XDG_CONFIG_HOME if set, otherwise use ~/.config
-		if xdgConfig := os.Getenv("XDG_CONFIG_HOME"); xdgConfig != "" {
-			configDir = filepath.Join(xdgConfig, "atlassian")
-		} else {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				configDir = ".atlassian"
-				return
-			}
-			configDir = filepath.Join(home, ".config", "atlassian")
-		}
-	})
-	return configDir
+	// Use XDG_CONFIG_HOME if set, otherwise use ~/.config
+	if xdgConfig := os.Getenv("XDG_CONFIG_HOME"); xdgConfig != "" {
+		return filepath.Join(xdgConfig, "atlassian")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ".atlassian"
+	}
+	return filepath.Join(home, ".config", "atlassian")
 }
 
 // ConfigFile returns the path to the main configuration file.

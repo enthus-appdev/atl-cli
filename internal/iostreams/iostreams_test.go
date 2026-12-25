@@ -168,3 +168,26 @@ func TestIOStreamsForTesting(t *testing.T) {
 		t.Error("Expected 'Warning:' in error buffer")
 	}
 }
+
+func TestCanConfirm(t *testing.T) {
+	for _, tt := range []struct {
+		name                  string
+		force, json, terminal bool
+		ok                    bool
+	}{
+		{"terminal", false, false, true, true},
+		{"json in a terminal", false, true, true, false},
+		{"no terminal", false, false, false, false},
+		{"json without a terminal", false, true, false, false},
+		{"force without a terminal", true, false, false, true},
+		{"force with json", true, true, false, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ios := Test()
+			ios.IsStdinTTY = tt.terminal
+			if err := ios.CanConfirm(tt.force, tt.json, "delete"); (err == nil) != tt.ok {
+				t.Errorf("CanConfirm() = %v, want ok %v", err, tt.ok)
+			}
+		})
+	}
+}

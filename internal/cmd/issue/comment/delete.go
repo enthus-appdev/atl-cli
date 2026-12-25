@@ -54,16 +54,15 @@ Requires the comment ID which can be found using 'atl jira issue comment list'.`
 	}
 
 	cmd.Flags().StringVar(&opts.CommentID, "id", "", "Comment ID to delete (required)")
-	cmd.Flags().BoolVarP(&opts.Force, "force", "f", false, "Skip confirmation prompt (required with --json)")
+	cmd.Flags().BoolVarP(&opts.Force, "force", "f", false, "Skip confirmation prompt (required with --json or without a terminal)")
 	cmd.Flags().BoolVarP(&opts.JSON, "json", "j", false, "Output as JSON")
 
 	return cmd
 }
 
 func runDelete(opts *DeleteOptions) error {
-	// JSON output has no room for a question, so it must not stand in for the answer.
-	if opts.JSON && !opts.Force {
-		return fmt.Errorf("--json cannot ask for confirmation: add --force to delete")
+	if err := opts.IO.CanConfirm(opts.Force, opts.JSON, "delete"); err != nil {
+		return err
 	}
 
 	client, err := api.NewClientFromConfig()

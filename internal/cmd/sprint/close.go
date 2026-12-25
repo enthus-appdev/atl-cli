@@ -42,9 +42,8 @@ func newCmdClose(ios *iostreams.IOStreams) *cobra.Command {
 }
 
 func runClose(opts *closeOptions) error {
-	// Without a terminal, or with JSON output, nobody can answer the question.
-	if !opts.Force && (opts.JSON || !opts.IO.IsStdinTTY) {
-		return fmt.Errorf("cannot ask for confirmation with --json or without a terminal: add --force to close sprint %d", opts.SprintID)
+	if err := opts.IO.CanConfirm(opts.Force, opts.JSON, "close the sprint"); err != nil {
+		return err
 	}
 
 	client, err := api.NewClientFromConfig()

@@ -57,7 +57,7 @@ For a reversible option, consider using 'atl confluence page archive' instead.`,
 	}
 
 	cmd.Flags().StringVarP(&opts.Type, "type", "t", "", "Content type: 'page' or 'folder' (auto-detects if not specified)")
-	cmd.Flags().BoolVarP(&opts.Force, "force", "f", false, "Skip confirmation prompt (required with --json)")
+	cmd.Flags().BoolVarP(&opts.Force, "force", "f", false, "Skip confirmation prompt (required with --json or without a terminal)")
 	cmd.Flags().BoolVarP(&opts.JSON, "json", "j", false, "Output as JSON")
 
 	return cmd
@@ -72,10 +72,10 @@ type DeleteOutput struct {
 }
 
 func runDelete(opts *DeleteOptions) error {
-	// JSON output has no room for a question, so it must not stand in for the answer.
-	if opts.JSON && !opts.Force {
-		return fmt.Errorf("--json cannot ask for confirmation: add --force to delete")
+	if err := opts.IO.CanConfirm(opts.Force, opts.JSON, "delete"); err != nil {
+		return err
 	}
+
 	// Confirm deletion unless --force is specified
 	if !opts.Force {
 		fmt.Fprintf(opts.IO.Out, "WARNING: This will permanently delete %d page(s)/folder(s).\n", len(opts.PageIDs))
