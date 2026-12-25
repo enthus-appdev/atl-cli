@@ -9,8 +9,8 @@ import (
 
 func TestDeleteJSONNeedsForce(t *testing.T) {
 	// No configuration: a command that gets past the check fails on that instead.
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("ATLASSIAN_CONFIG_DIR", t.TempDir())
+	t.Setenv("ATLASSIAN_CONTEXT", "")
 
 	for _, tt := range []struct {
 		name    string
