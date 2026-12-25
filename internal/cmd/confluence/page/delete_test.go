@@ -7,5 +7,5 @@ import (
 )
 
 func TestDeleteNeedsForce(t *testing.T) {
-	testutil.NeedsForce(t, NewCmdDelete, "123")
+	testutil.NeedsForce(t, NewCmdDelete, "deletion canceled", "123")
 }

@@ -7,5 +7,5 @@ import (
 )
 
 func TestCloseNeedsForce(t *testing.T) {
-	testutil.NeedsForce(t, newCmdClose, "123")
+	testutil.NeedsForce(t, newCmdClose, testutil.NoHost, "123")
 }

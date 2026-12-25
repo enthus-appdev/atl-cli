@@ -131,7 +131,7 @@ func TestNewCmdAdd_BodyFileReadsContent(t *testing.T) {
 	// If it fails with "failed to read body file", the file reading is broken.
 	err := cmd.Execute()
 	if err == nil {
-		t.Skip("command succeeded unexpectedly (API config available)")
+		t.Fatal("command succeeded without a configuration")
 	}
 	if strings.Contains(err.Error(), "failed to read body file") {
 		t.Errorf("body file should have been read successfully, got: %v", err)
@@ -221,7 +221,7 @@ func TestNewCmdEdit_BodyFileReadsContent(t *testing.T) {
 
 	err := cmd.Execute()
 	if err == nil {
-		t.Skip("command succeeded unexpectedly (API config available)")
+		t.Fatal("command succeeded without a configuration")
 	}
 	if strings.Contains(err.Error(), "failed to read body file") {
 		t.Errorf("body file should have been read successfully, got: %v", err)

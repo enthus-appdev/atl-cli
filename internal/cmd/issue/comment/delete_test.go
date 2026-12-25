@@ -7,5 +7,5 @@ import (
 )
 
 func TestDeleteNeedsForce(t *testing.T) {
-	testutil.NeedsForce(t, NewCmdDelete, "PROJ-1", "--id", "5")
+	testutil.NeedsForce(t, NewCmdDelete, testutil.NoHost, "PROJ-1", "--id", "5")
 }

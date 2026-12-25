@@ -8,10 +8,6 @@ import (
 
 // TestConfigDir tests the ConfigDir function returns a valid directory path.
 func TestConfigDir(t *testing.T) {
-	// Reset the configOnce and configDir for testing
-	// Note: In a real test, we'd use a separate config instance
-	// For now, we just verify the function doesn't panic and returns a path
-
 	dir := ConfigDir()
 	if dir == "" {
 		t.Error("ConfigDir() returned empty string")

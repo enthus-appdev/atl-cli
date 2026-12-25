@@ -28,15 +28,20 @@ func RunWithEmptyConfig(m *testing.M) int {
 	return m.Run()
 }
 
+// NoHost is part of the error of a command that needs a configuration and has none.
+const NoHost = "no host configured"
+
 // NeedsForce checks that a command which asks for confirmation refuses to run with --json
 // or without a terminal, unless --force is given. args are the arguments of a valid call.
-func NeedsForce(t *testing.T, newCmd func(*iostreams.IOStreams) *cobra.Command, args ...string) {
+// asked is the error of a call in a terminal whose question gets no answer; a command that
+// needs the client before it can ask stops at NoHost instead.
+func NeedsForce(t *testing.T, newCmd func(*iostreams.IOStreams) *cobra.Command, asked string, args ...string) {
 	t.Helper()
-	// Without a configuration, a command that passes the check stops at "no host configured".
+	// Without a configuration, a command that passes the check stops at NoHost.
 	t.Setenv("ATLASSIAN_CONFIG_DIR", t.TempDir())
 	t.Setenv("ATLASSIAN_CONTEXT", "")
 
-	const refused, passed = "add --force", "no host configured"
+	const refused, passed = "add --force", NoHost
 	for _, tt := range []struct {
 		name     string
 		terminal bool
@@ -45,6 +50,7 @@ func NeedsForce(t *testing.T, newCmd func(*iostreams.IOStreams) *cobra.Command, 
 	}{
 		{"no terminal", false, nil, refused},
 		{"json in a terminal", true, []string{"--json"}, refused},
+		{"question in a terminal", true, nil, asked},
 		{"force", false, []string{"--force"}, passed},
 		{"force with json", false, []string{"--json", "--force"}, passed},
 	} {

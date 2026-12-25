@@ -199,7 +199,7 @@ atl --context prod jira issue transition <key> --list       # List available tra
 atl --context prod jira issue comment add <key> --body "Comment text"
 atl --context prod jira issue comment list <key>          # List comments
 atl --context prod jira issue comment edit <key> --id 12345 --body "Updated text"
-atl --context prod jira issue comment delete <key> --id 12345
+atl --context prod jira issue comment delete <key> --id 12345   # asks first; add --force with --json or without a terminal
 atl --context prod jira issue comment add <key> --reply-to 12345 --body "Reply text"
 atl --context prod jira issue comment add <key> --body "Internal note" --internal   # JSM internal note (hidden from customers)
 atl --context prod jira issue comment add <key> --body "Dev note" --visibility-type role --visibility-name Developers
