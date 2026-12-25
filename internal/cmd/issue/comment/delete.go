@@ -40,7 +40,7 @@ Requires the comment ID which can be found using 'atl jira issue comment list'.`
   atl jira issue comment delete PROJ-1234 --id 12345 --force
 
   # Output as JSON
-  atl jira issue comment delete PROJ-1234 --id 12345 --json`,
+  atl jira issue comment delete PROJ-1234 --id 12345 --force --json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.IssueKey = args[0]
@@ -54,13 +54,18 @@ Requires the comment ID which can be found using 'atl jira issue comment list'.`
 	}
 
 	cmd.Flags().StringVar(&opts.CommentID, "id", "", "Comment ID to delete (required)")
-	cmd.Flags().BoolVarP(&opts.Force, "force", "f", false, "Skip confirmation prompt")
+	cmd.Flags().BoolVarP(&opts.Force, "force", "f", false, "Skip confirmation prompt (required with --json)")
 	cmd.Flags().BoolVarP(&opts.JSON, "json", "j", false, "Output as JSON")
 
 	return cmd
 }
 
 func runDelete(opts *DeleteOptions) error {
+	// JSON output has no room for a question, so it must not stand in for the answer.
+	if opts.JSON && !opts.Force {
+		return fmt.Errorf("--json cannot ask for confirmation: add --force to delete")
+	}
+
 	client, err := api.NewClientFromConfig()
 	if err != nil {
 		return err
@@ -71,7 +76,7 @@ func runDelete(opts *DeleteOptions) error {
 	hostname := client.Hostname()
 
 	// Confirm deletion unless --force
-	if !opts.Force && !opts.JSON {
+	if !opts.Force {
 		fmt.Fprintf(opts.IO.Out, "Delete comment %s from %s? [y/N]: ", opts.CommentID, opts.IssueKey)
 		var confirm string
 		fmt.Fscanln(opts.IO.In, &confirm)
