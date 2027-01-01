@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -123,6 +124,59 @@ func TestParsedInvocationContext(t *testing.T) {
 		if got != test.want {
 			t.Errorf("parsedInvocationContext(%q) = %q, want %q", test.args, got, test.want)
 		}
+	}
+}
+
+// A flag that collects values adds to them every time the arguments are parsed, and
+// a second parse once uploaded every file twice.
+func TestExecutePassesRepeatableFlagsOnce(t *testing.T) {
+	t.Setenv("ATLASSIAN_CONTEXT", "")
+	for _, test := range []struct {
+		command []string
+		flag    string
+	}{
+		{command: []string{"jira", "issue", "attachment", "NX-1"}, flag: "upload"},
+		{command: []string{"confluence", "page", "attachment", "1"}, flag: "upload"},
+		{command: []string{"jira", "issue", "edit", "NX-1"}, flag: "field"},
+		{command: []string{"jira", "issue", "create"}, flag: "label"},
+	} {
+		t.Run(strings.Join(test.command, " "), func(t *testing.T) {
+			var got []string
+			var during string
+			newRoot := func() *cobra.Command {
+				root := NewRootCmd(iostreams.Test(), "test")
+				command, _, err := root.Find(test.command)
+				if err != nil {
+					t.Fatalf("find command: %v", err)
+				}
+				command.RunE = func(cmd *cobra.Command, _ []string) error {
+					during = os.Getenv("ATLASSIAN_CONTEXT")
+					values, ok := cmd.Flags().Lookup(test.flag).Value.(interface{ GetSlice() []string })
+					if !ok {
+						t.Fatalf("--%s takes one value only", test.flag)
+					}
+					got = values.GetSlice()
+					return nil
+				}
+				return root
+			}
+
+			flag := "--" + test.flag
+			args := append([]string{"--context", "sandbox"}, test.command...)
+			args = append(args, flag, "a", flag, "b")
+			if test.command[2] == "create" {
+				args = append(args, "--project", "NX", "--type", "Task", "--summary", "s")
+			}
+			if code := execute(iostreams.Test(), newRoot, args); code != 0 {
+				t.Fatalf("exit code = %d, want 0", code)
+			}
+			if want := []string{"a", "b"}; !slices.Equal(got, want) {
+				t.Errorf("--%s = %q, want %q", test.flag, got, want)
+			}
+			if during != "sandbox" {
+				t.Errorf("ATLASSIAN_CONTEXT during command = %q, want sandbox", during)
+			}
+		})
 	}
 }
 

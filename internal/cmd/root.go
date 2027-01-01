@@ -20,8 +20,15 @@ import (
 
 // Execute runs the root command and returns an exit code.
 func Execute(ios *iostreams.IOStreams, version string) int {
-	rootCmd := NewRootCmd(ios, version)
-	contextName, _ := parsedInvocationContext(rootCmd, os.Args[1:])
+	return execute(ios, func() *cobra.Command { return NewRootCmd(ios, version) }, os.Args[1:])
+}
+
+func execute(ios *iostreams.IOStreams, newRoot func() *cobra.Command, args []string) int {
+	// Parsing fills the flags, and one that can be repeated would get every value twice,
+	// so the context is read from a command tree of its own.
+	contextName, _ := parsedInvocationContext(newRoot(), args)
+	rootCmd := newRoot()
+	rootCmd.SetArgs(args)
 	err := runWithInvocationContext(contextName, rootCmd.Execute)
 	if err != nil {
 		fmt.Fprintf(ios.ErrOut, "Error: %s\n", err)
